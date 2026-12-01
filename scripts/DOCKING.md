@@ -13,21 +13,33 @@ NPASS 스크리닝 상위 후보(ML 예측)를 **실제 단백질 포켓에 도�
 
 HSD17B13 (UniProt **Q7Z5P4**)의 첫 결정구조가 2023년 공개됨 (Nat. Commun.):
 
-| PDB | 내용 | 용도 |
-|-----|------|------|
-| **8G89** | HSD17B13 + NAD⁺ 보조인자 + **저해제** | ★ 도킹 권장 — 포켓·리간드 좌표 정의됨 |
-| 8G84 | HSD17B13 복합체 | 대체 |
-| 8G9V | HSD17B13 | apo/참고 |
+| PDB | 종 | 해상도 / R-free | 내용 | redocking | 용도 |
+|-----|-----|------|------|------|------|
+| **8G9V** | **사람** | 2.65 Å / 0.244 | NAD⁺ + 저해제 **YYC** | **0.84 Å 통과** | ★ 수용체로 채택 |
+| 8G89 | 개 | 2.22 Å / 0.228 | NAD⁺ + 저해제 YXW | 3.17 Å 실패 | 사용 중단 |
+| 8G84 | 개 | 2.47 Å / 0.227 | NAD⁺만 | — | 참고 |
+
+> **2026-11-30 수용체 교체.** 이 문서는 원래 8G89(개)를 권장했고 8G9V를 "apo/참고"로
+> 잘못 적어 두었다. 실제로 8G9V에는 NAD⁺와 저해제 YYC가 모두 들어 있다.
+> 두 구조로 redocking을 돌려 보니 **품질 지표는 개가 더 좋은데도**(해상도·R-free·변이 없음)
+> 개 구조는 상위 9개 포즈 전부가 2 Å을 넘겨 실패했고, 사람 구조만 0.84 Å로 통과했다.
+> 해상도는 "결정이 잘 풀렸는가"를 말할 뿐 "이 포켓으로 도킹하면 맞는가"는 답하지 않는다.
+> 표적이 사람 단백질이기도 하므로 **8G9V를 수용체로 채택**한다.
 
 - 백업: AlphaFold 모델 `AF-Q7Z5P4` (https://alphafold.ebi.ac.uk/entry/Q7Z5P4) — 실험구조 있으니 실험구조 우선.
 - **주의: HSD17B13은 NAD⁺ 의존 탈수소효소** → 보조인자 NAD⁺를 수용체에 포함(또는 포켓 정의에 반영)해야 결합이 현실적.
+- **주의: 8G9V의 가장 큰 헤테로 잔기는 저해제가 아니다.** 계면활성제 CE1
+  (O-dodecanyl octaethylene glycol, 95원자)이 YYC(51원자)보다 크므로,
+  "가장 큰 헤테로 잔기 = 저해제" 자동 선택을 쓰면 안 된다. `--ligand YYC`로 직접 지정할 것.
+- 8G9V는 비대칭 단위에 사슬이 8개(A~H). 수용체는 **A+B 이량체**만 남기고
+  **사슬 A의 YYC**를 autobox 기준으로 쓴다(발표·P2Rank 분석과 동일 기준).
 
 ## 2. 수용체 준비
 
-1. RCSB에서 8G89 다운로드 (`wget https://files.rcsb.org/download/8G89.pdb`).
-2. 물 분자 제거, 필요시 여분 체인 제거. **NAD⁺는 유지**(리간드 포켓의 일부).
+1. RCSB에서 8G9V 다운로드 (`wget https://files.rcsb.org/download/8G9V.pdb`).
+2. 물·이온·계면활성제 제거, 사슬 A+B만 유지. **NAD⁺는 유지**(리간드 포켓의 일부).
 3. 수소 첨가 + 부분전하 → PDBQT 변환 (ADFR suite `prepare_receptor` 또는 Meeko).
-4. **결합 포켓 = 공결정 저해제 좌표 중심** (8G89의 리간드 위치로 grid box 지정). 이게 검증된 포켓.
+4. **결합 포켓 = 공결정 저해제 좌표 중심** (8G9V 사슬 A의 YYC 위치로 grid box 지정). 이게 검증된 포켓.
 
 ## 3. 리간드 준비
 
@@ -36,7 +48,7 @@ HSD17B13 (UniProt **Q7Z5P4**)의 첫 결정구조가 2023년 공개됨 (Nat. Com
 
 ## 4. 대조군 (설정 검증에 필수)
 
-- **양성 대조 — redocking:** 8G89의 공결정 저해제를 빼서 다시 도킹 → 원래 포즈를 재현하면(RMSD < 2 Å) 도킹 셋업이 유효.
+- **양성 대조 — redocking:** 수용체의 공결정 저해제를 빼서 다시 도킹 → 원래 포즈를 재현하면(RMSD < 2 Å) 도킹 셋업이 유효. **수용체 선택도 이 결과로 정한다**(위 1절).
 - **양성 대조 — 알려진 저해제:** **BI-3231**(검증된 HSD17B13 저해제 chemical probe)을 도킹 → 우리 후보 점수의 기준선.
 - **음성 대조:** 무작위 drug-like 분자 몇 개 → 후보가 이보다 확실히 나은지 확인.
 
@@ -64,7 +76,18 @@ conda install -c conda-forge openbabel smina
 # smina가 conda로 안 깔리면 공식 smina.exe를 받아 PATH에 두거나 환경변수 SMINA=경로
 ```
 
-**② 실행 (프로젝트 루트에서, venv 파이썬으로)**
+**② 실행 (프로젝트 루트에서, smina·OpenBabel·rdkit이 모두 있는 `dock` conda 환경으로)**
+
+현행 — 사람 구조 8G9V:
+```bash
+python scripts/13_prep_receptor.py --pdb 8G9V --ligand YYC --ligand-chain A --chains A B \
+       --outdir data/interim/docking_8G9V/receptor
+python scripts/14_run_docking.py --recdir data/interim/docking_8G9V/receptor \
+       --resdir data/interim/docking_8G9V/results
+python scripts/15b_compare_receptors.py   # 개 vs 사람 결과 대조표
+```
+
+구버전(개 8G89) 재현 — 인자 없이 실행하면 기존 경로 그대로:
 ```bash
 python scripts/13_prep_receptor.py   # 8G89 다운로드 → 물 제거·NAD 유지·저해제(YXW) 분리 → receptor.pdbqt
 python scripts/14_run_docking.py     # 후보 33개 + 대조군(YXW redock, BI-3231) 도킹 → results/docking_scores.csv

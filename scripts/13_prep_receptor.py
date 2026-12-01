@@ -1,23 +1,44 @@
 # -*- coding: utf-8 -*-
-"""[도킹 1단계] HSD17B13 수용체(8G89) 다운로드 & 준비. (VS Code 로컬용)
+"""[도킹 1단계] HSD17B13 수용체 다운로드 & 준비. (VS Code 로컬용)
 
-- RCSB에서 8G89.pdb 다운로드
+- RCSB에서 PDB 다운로드
 - 물 제거, NAD 계열 보조인자 유지, 단백질 유지 → 수용체
-- 공결정 저해제(가장 큰 유기 헤테로 잔기)를 분리 → autobox 기준 + redocking 양성대조
+- 공결정 저해제를 분리 → autobox 기준 + redocking 양성대조
 - OpenBabel로 수용체 PDBQT 변환(수소·전하 추가, pH 7.4)
 
+기본값은 개 구조 8G89(기존 결과 재현용). 사람 구조는 아래처럼 명시해 실행한다.
+  python scripts/13_prep_receptor.py --pdb 8G9V --ligand YYC --chains A B \
+         --outdir data/interim/docking_8G9V/receptor
+
+※ 저해제 자동 선택(가장 큰 헤테로 잔기)은 8G9V에서 틀린다.
+   8G9V에는 계면활성제 CE1(O-dodecanyl octaethylene glycol, 95원자)이 들어 있어
+   저해제 YYC(51원자)보다 크다. 그래서 --ligand 로 직접 지정해야 한다.
+
 필요 도구: OpenBabel (conda install -c conda-forge openbabel)
-출력: data/interim/docking/receptor/  (8G89.pdb, receptor.pdb, receptor.pdbqt, ref_ligand.pdb)
+출력: <outdir>/  (<PDB>.pdb, receptor.pdb, receptor.pdbqt, ref_ligand.pdb)
 """
 import os
 import sys
 import shutil
+import argparse
 import subprocess
 import urllib.request
 from collections import defaultdict
 
-OUTDIR = "data/interim/docking/receptor"
-PDB_ID = "8G89"
+ap = argparse.ArgumentParser()
+ap.add_argument("--pdb", default="8G89", help="PDB ID (기본 8G89)")
+ap.add_argument("--ligand", default=None,
+                help="공결정 저해제 잔기명. 생략하면 가장 큰 헤테로 잔기를 자동 선택")
+ap.add_argument("--ligand-chain", default=None,
+                help="기준 저해제를 가져올 사슬. 생략하면 원자 수가 가장 많은 사본")
+ap.add_argument("--chains", nargs="*", default=None,
+                help="남길 사슬 (예: --chains A B). 생략하면 전부")
+ap.add_argument("--outdir", default=None, help="출력 폴더")
+args = ap.parse_args()
+
+PDB_ID = args.pdb.upper()
+OUTDIR = args.outdir or "data/interim/docking/receptor"
+KEEP_CHAINS = set(args.chains) if args.chains else None
 os.makedirs(OUTDIR, exist_ok=True)
 RAW = os.path.join(OUTDIR, f"{PDB_ID}.pdb")
 REC_PDB = os.path.join(OUTDIR, "receptor.pdb")
@@ -60,6 +81,8 @@ for ln in lines:
     resn = ln[17:20].strip()
     chain = ln[21:22]
     resseq = ln[22:26].strip()
+    if KEEP_CHAINS is not None and chain not in KEEP_CHAINS:
+        continue
     if rec == "ATOM" or resn in AA:
         protein_lines.append(ln)
     elif resn in COFACTORS:
@@ -79,10 +102,23 @@ if not het_atoms:
     print("\n[경고] 저해제 후보를 못 찾음. PDB의 HET 목록을 확인해 수동 지정 필요.")
     sys.exit(1)
 
-# 3) 가장 큰 유기 헤테로 잔기 = 공결정 저해제(기준 리간드)
-ref_key = max(het_atoms, key=lambda k: len(het_atoms[k]))
-print(f"\n기준 저해제로 선택: {ref_key[0]} (chain {ref_key[1]} #{ref_key[2]}, "
-      f"{len(het_atoms[ref_key])} atoms)  ← 틀리면 스크립트 상단에서 조정")
+# 3) 기준 리간드 = --ligand 로 지정한 잔기, 없으면 가장 큰 유기 헤테로 잔기
+if args.ligand:
+    want = args.ligand.upper()
+    cand = [k for k in het_atoms if k[0] == want]
+    if args.ligand_chain:
+        cand = [k for k in cand if k[1] == args.ligand_chain]
+    if not cand:
+        print(f"\n[중단] 지정한 리간드 {want}"
+              f"{' (chain ' + args.ligand_chain + ')' if args.ligand_chain else ''}를 못 찾음.")
+        sys.exit(1)
+    ref_key = max(cand, key=lambda k: len(het_atoms[k]))   # 사슬 여럿이면 가장 완전한 것
+    print(f"\n기준 저해제(지정): {ref_key[0]} (chain {ref_key[1]} #{ref_key[2]}, "
+          f"{len(het_atoms[ref_key])} atoms)")
+else:
+    ref_key = max(het_atoms, key=lambda k: len(het_atoms[k]))
+    print(f"\n기준 저해제(자동=최대 크기): {ref_key[0]} (chain {ref_key[1]} #{ref_key[2]}, "
+          f"{len(het_atoms[ref_key])} atoms)  ← 계면활성제가 섞이면 --ligand 로 지정할 것")
 
 # 4) 수용체(단백질+보조인자) / 기준 리간드 파일 작성
 with open(REC_PDB, "w") as f:

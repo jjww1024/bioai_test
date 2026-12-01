@@ -1,19 +1,24 @@
 # -*- coding: utf-8 -*-
 """[도킹 2단계] smina로 HSD17B13 후보 도킹 & 랭킹. (VS Code 로컬용)
 
-- 후보 33개(data/interim/docking/hsd17b13_ligands.sdf)를 8G89 포켓에 도킹
+- 후보 33개(data/interim/docking/hsd17b13_ligands.sdf)를 수용체 포켓에 도킹
 - 대조군: 공결정 저해제 redocking(양성), BI-3231(알려진 저해제, PubChem 자동 조회)
 - autobox = 기준 저해제 위치 / 결합에너지(kcal/mol, 낮을수록 강함)로 랭킹
 
+기본값은 개 구조 8G89. 사람 구조로 돌리려면 수용체 폴더를 바꿔서 실행한다.
+  python scripts/14_run_docking.py --recdir data/interim/docking_8G9V/receptor \
+         --resdir data/interim/docking_8G9V/results
+
 필요 도구: smina (conda install -c conda-forge smina  또는 공식 smina.exe를 PATH에)
            먼저 13_prep_receptor.py 실행 필요.
-출력: data/interim/docking/results/docking_scores.csv  + 각 리간드 포즈(out_*.pdbqt)
+출력: <resdir>/docking_scores.csv  + 각 리간드 포즈(pose_*.pdbqt)
 """
 import os
 import re
 import sys
 import glob
 import shutil
+import argparse
 import tempfile
 import subprocess
 import urllib.request
@@ -23,15 +28,24 @@ from rdkit.Chem import AllChem
 from rdkit import RDLogger
 RDLogger.DisableLog("rdApp.*")
 
-RECDIR = "data/interim/docking/receptor"
+ap = argparse.ArgumentParser()
+ap.add_argument("--recdir", default="data/interim/docking/receptor")
+ap.add_argument("--resdir", default="data/interim/docking/results")
+ap.add_argument("--ligands", default="data/interim/docking/hsd17b13_ligands.sdf")
+ap.add_argument("--manifest", default="data/interim/docking/docking_manifest.csv")
+ap.add_argument("--exhaustiveness", type=int, default=8)
+ap.add_argument("--autobox-add", type=float, default=4)
+args = ap.parse_args()
+
+RECDIR = args.recdir
 REC_PDBQT = os.path.join(RECDIR, "receptor.pdbqt")
 REF_LIG = os.path.join(RECDIR, "ref_ligand.pdb")
-LIGANDS = "data/interim/docking/hsd17b13_ligands.sdf"
-MANIFEST = "data/interim/docking/docking_manifest.csv"
-RESDIR = "data/interim/docking/results"
+LIGANDS = args.ligands
+MANIFEST = args.manifest
+RESDIR = args.resdir
 OUT_CSV = os.path.join(RESDIR, "docking_scores.csv")
-EXHAUST = 8          # 정확도(↑느림). 빠른 테스트는 4
-AUTOBOX_ADD = 4      # 기준 리간드 경계 + Å
+EXHAUST = args.exhaustiveness   # 정확도(↑느림). 빠른 테스트는 4
+AUTOBOX_ADD = args.autobox_add  # 기준 리간드 경계 + Å
 os.makedirs(RESDIR, exist_ok=True)
 
 
