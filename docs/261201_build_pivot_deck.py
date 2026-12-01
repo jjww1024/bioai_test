@@ -90,7 +90,7 @@ L.pageno(s, 1)
 # ============================================================================
 s = L.blank(prs)
 L.header(s, "2", "대체 방법 — 근연 효소 천연물 저해제 기준 유사도 순위",
-         "선례: Keiser et al. (2007) Nat Biotechnol 25:197 (SEA) · SIRT1 천연물 스크리닝 (Sci Rep 2015, 144만 종)")
+         "선례: Keiser et al. (2007) Nat Biotechnol 25:197-206 (SEA) · Sun et al. (2016) Sci Rep 6:19312 — SIRT1 천연물 144만 종 스크리닝 후 Vina 도킹")
 
 tf = L.box(s, 0.52, 1.22, 6.05, 0.3)
 L.para(tf, "두 방법의 차이는 순위 산출 방식에 한정되지 않는다", 13, True, L.PETROL, GB,
